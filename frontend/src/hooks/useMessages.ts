@@ -1,70 +1,68 @@
 import { useCallback, useEffect } from 'react'
 import { toast } from 'sonner'
-import { messageService } from '@/services/message.service'
-import { roomService } from '@/services/room.service'
-import { pollService } from '@/services/poll.service'
+import { messageService, normalizeMessage } from '@/services/message.service'
+import { normalizeMembers, normalizeRoom } from '@/services/room.service'
 import { errorMessage } from '@/services/api'
-import { emitAck, getSocket, SOCKET_EVENTS as E } from '@/services/socket'
+import { emitAck, getSocket, SocketError, SOCKET_EVENTS as E } from '@/services/socket'
 import { useAuthStore } from '@/store/authStore'
 import { useChatStore } from '@/store/chatStore'
 
 const EMPTY: never[] = []
+const GONE = ['ROOM_NOT_FOUND', 'NOT_A_ROOM_MEMBER']
 
 /**
- * Joins the room over the socket and loads history. Re-runs on room change and
- * after socket reconnects (server forgets room membership when the socket drops).
+ * Attaches the socket to the room (`room:join` also returns members + the latest 50 messages).
+ * Re-runs on room change and whenever the socket reconnects.
  */
-export function useMessages(roomId: string | null) {
-  const user = useAuthStore((s) => s.user)
-  const messages = useChatStore((s) => (roomId ? s.messages[roomId] : undefined)) ?? EMPTY
-  const status = useChatStore((s) => (roomId ? s.historyStatus[roomId] : undefined))
-  const error = useChatStore((s) => (roomId ? s.historyError[roomId] : ''))
+export function useMessages(roomCode: string | null) {
+  const messages = useChatStore((s) => (roomCode ? s.messages[roomCode] : undefined)) ?? EMPTY
+  const status = useChatStore((s) => (roomCode ? s.historyStatus[roomCode] : undefined))
+  const error = useChatStore((s) => (roomCode ? s.historyError[roomCode] : ''))
   const isConnected = useChatStore((s) => s.connection === 'connected')
 
   const load = useCallback(async () => {
-    if (!roomId || !user) return
+    if (!roomCode) return
     const st = useChatStore.getState()
-    if (!st.messages[roomId]) st.setHistoryStatus(roomId, 'loading')
+    if (!st.messages[roomCode]) st.setHistoryStatus(roomCode, 'loading')
     try {
-      await emitAck(E.emit.joinRoom, { roomId, userId: user.id })
-      const history = await messageService.history(roomId)
-      st.setMessages(roomId, history)
-      st.setHistoryStatus(roomId, 'ready')
-      roomService
-        .members(roomId, st.activeRoom?.adminId)
-        .then((m) => {
-          // socket-pushed member list wins if it already arrived
-          if (!useChatStore.getState().members[roomId]) useChatStore.getState().setMembers(roomId, m)
-        })
-        .catch(() => {})
-      pollService.list(roomId, user.id).then((p) => useChatStore.getState().setPolls(roomId, p)).catch(() => {})
+      const d = await emitAck<{ room: any; members: any; messages: any[] }>(E.emit.joinRoom, { roomCode })
+      if (useChatStore.getState().activeRoom?.code !== roomCode) return // user moved on
+      const { members } = normalizeMembers(d.members)
+      st.setMessages(roomCode, d.messages.map(normalizeMessage))
+      st.setMembers(roomCode, members)
+      st.setActiveRoom(normalizeRoom(d.room))
+      st.setHistoryStatus(roomCode, 'ready')
     } catch (e) {
-      st.setHistoryStatus(roomId, 'error', errorMessage(e))
+      const code = e instanceof SocketError ? e.code : undefined
+      if (code && GONE.includes(code)) {
+        // room no longer exists (e.g. server restarted) → drop it from recents
+        useAuthStore.getState().forgetRoom(roomCode)
+        st.setActiveRoom(null)
+        toast.error(errorMessage(e))
+      } else {
+        st.setHistoryStatus(roomCode, 'error', errorMessage(e))
+      }
     }
-  }, [roomId, user])
+  }, [roomCode])
 
   useEffect(() => {
-    if (!roomId) return
-    if (isConnected && getSocket().connected) void load()
-  }, [roomId, load, isConnected])
+    if (roomCode && isConnected && getSocket().connected) void load()
+  }, [roomCode, load, isConnected])
 
   const send = useCallback(
     async (content: string, replyToId?: string) => {
-      if (!roomId) return
+      if (!roomCode) return
       try {
-        await messageService.send(roomId, content, replyToId)
+        await messageService.send(roomCode, content, replyToId)
       } catch (e) {
         toast.error(errorMessage(e))
         throw e
       }
     },
-    [roomId],
+    [roomCode],
   )
 
-  const guard = useCallback(
-    (fn: () => Promise<unknown>) => fn().catch((e) => toast.error(errorMessage(e))),
-    [],
-  )
+  const guard = (fn: () => Promise<unknown>) => fn().catch((e) => toast.error(errorMessage(e)))
 
   return {
     messages,
@@ -72,8 +70,8 @@ export function useMessages(roomId: string | null) {
     error,
     reload: load,
     send,
-    edit: (id: string, content: string) => roomId && guard(() => messageService.edit(roomId, id, content)),
-    remove: (id: string) => roomId && guard(() => messageService.remove(roomId, id)),
-    react: (id: string, emoji: string) => roomId && guard(() => messageService.react(roomId, id, emoji)),
+    edit: (id: string, content: string) => guard(() => messageService.edit(id, content)),
+    remove: (id: string) => guard(() => messageService.remove(id)),
+    react: (id: string, emoji: string) => guard(() => messageService.react(id, emoji)),
   }
 }

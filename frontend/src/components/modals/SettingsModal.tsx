@@ -32,7 +32,7 @@ export function SettingsModal({ open, onClose, onLogout }: { open: boolean; onCl
     setLoading(true)
     setError('')
     try {
-      setUser(await userService.updateUsername(user.id, name.trim()))
+      setUser(await userService.updateUsername(user, name.trim()))
       toast.success('Username updated')
     } catch (err) {
       setError(errorMessage(err))
@@ -48,14 +48,14 @@ export function SettingsModal({ open, onClose, onLogout }: { open: boolean; onCl
           <Avatar value={user.avatar} name={user.username} size={52} />
           <div>
             <div className="font-semibold">{user.username}</div>
-            <div className="text-xs text-muted">Avatar is set when you join</div>
+            <div className="text-xs text-muted">Avatar is stored on this device only</div>
           </div>
         </div>
 
         <form onSubmit={save} className="space-y-2">
           <Field label="Change username" error={error || undefined}>
             <div className="flex gap-2">
-              <Input value={name} maxLength={24} invalid={!!error} onChange={(e) => { setName(e.target.value); setError('') }} />
+              <Input value={name} maxLength={32} invalid={!!error} onChange={(e) => { setName(e.target.value); setError('') }} />
               <Button type="submit" variant="secondary" loading={loading}>Save</Button>
             </div>
           </Field>

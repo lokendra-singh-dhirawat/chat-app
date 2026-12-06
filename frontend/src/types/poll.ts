@@ -2,15 +2,18 @@ export interface PollOption {
   id: string
   text: string
   votes: number
+  percentage: number
+  voters: string[]
 }
 
 export interface Poll {
   id: string
-  roomId: string
+  roomCode: string
   question: string
-  options: PollOption[]
-  createdBy?: string
+  createdBy: string
+  createdByUsername: string
   createdAt: string
-  /** option id the current user voted for, if known */
-  myVote?: string | null
+  isClosed: boolean
+  totalVotes: number
+  options: PollOption[]
 }

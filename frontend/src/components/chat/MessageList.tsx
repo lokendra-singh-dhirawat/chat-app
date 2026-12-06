@@ -33,11 +33,13 @@ export function MessageList({ messages, polls, status, error, myId, onRetry, ...
 
   const items = useMemo<Item[]>(() => {
     const all: Item[] = [
-      ...messages.map((m) => ({ kind: 'msg' as const, m, at: new Date(m.createdAt).getTime() })),
+      ...messages.map((m) => ({ kind: 'msg' as const, m, at: new Date(m.timestamp).getTime() })),
       ...polls.map((p) => ({ kind: 'poll' as const, p, at: new Date(p.createdAt).getTime() })),
     ]
     return all.sort((a, b) => a.at - b.at)
   }, [messages, polls])
+
+  const byId = useMemo(() => new Map(messages.map((x) => [x.id, { username: x.senderUsername, content: x.content }])), [messages])
 
   const scrollToBottom = useCallback((smooth = true) => {
     const el = scroller.current
@@ -54,7 +56,7 @@ export function MessageList({ messages, polls, status, error, myId, onRetry, ...
   }
 
   const lastId = items.at(-1)?.kind === 'msg' ? (items.at(-1) as { m: Message }).m.id : (items.at(-1) as { p: Poll } | undefined)?.p.id
-  const lastMine = items.at(-1)?.kind === 'msg' && (items.at(-1) as { m: Message }).m.userId === myId
+  const lastMine = items.at(-1)?.kind === 'msg' && (items.at(-1) as { m: Message }).m.senderId === myId
 
   const count = useRef(0)
   useLayoutEffect(() => {
@@ -120,7 +122,7 @@ export function MessageList({ messages, polls, status, error, myId, onRetry, ...
     <div className="relative min-h-0 flex-1">
       <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto px-2 py-4 sm:px-4" role="log" aria-live="polite">
         {items.map((it) => {
-          const iso = it.kind === 'msg' ? it.m.createdAt : it.p.createdAt
+          const iso = it.kind === 'msg' ? it.m.timestamp : it.p.createdAt
           const day = formatDay(iso)
           const divider =
             day !== prevDay ? (
@@ -142,7 +144,7 @@ export function MessageList({ messages, polls, status, error, myId, onRetry, ...
             )
           }
           const m = it.m
-          const grouped = !!prev && !divider && prev.type === 'user' && m.type === 'user' && prev.userId === m.userId && it.at - new Date(prev.createdAt).getTime() < 5 * 60_000
+          const grouped = !!prev && !divider && prev.type === 'text' && m.type === 'text' && prev.senderId === m.senderId && it.at - new Date(prev.timestamp).getTime() < 5 * 60_000
           prev = m
           return (
             <div key={m.id}>
@@ -150,7 +152,7 @@ export function MessageList({ messages, polls, status, error, myId, onRetry, ...
               {m.type === 'system' ? (
                 <SystemMessage message={m} />
               ) : (
-                <MessageItem message={m} mine={m.userId === myId} grouped={grouped} myId={myId} {...actions} />
+                <MessageItem message={m} mine={m.senderId === myId} grouped={grouped} myId={myId} replyPreview={m.replyTo ? byId.get(m.replyTo) : null} {...actions} />
               )}
             </div>
           )

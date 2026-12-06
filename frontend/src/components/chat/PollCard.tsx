@@ -3,23 +3,21 @@ import { BarChart3, Check } from 'lucide-react'
 import { toast } from 'sonner'
 import { pollService } from '@/services/poll.service'
 import { errorMessage } from '@/services/api'
-import { useChatStore } from '@/store/chatStore'
+import { useAuthStore } from '@/store/authStore'
 import { cn } from '@/lib/utils'
 import type { Poll } from '@/types/poll'
 
 export function PollCard({ poll }: { poll: Poll }) {
+  const myId = useAuthStore((s) => s.user?.id)
   const [pending, setPending] = useState<string | null>(null)
-  const total = poll.options.reduce((a, o) => a + o.votes, 0)
+  const mine = poll.options.find((o) => myId && o.voters.includes(myId))?.id
 
   const vote = async (optionId: string) => {
-    if (pending) return
+    if (pending || poll.isClosed) return
     setPending(optionId)
     try {
-      await pollService.vote(poll.roomId, poll.id, optionId)
-      // The authoritative counts arrive via the poll-updated socket event.
-      // Only remember *which* option this user picked so it can be highlighted.
-      const cur = useChatStore.getState().polls[poll.roomId]?.find((p) => p.id === poll.id)
-      if (cur) useChatStore.getState().upsertPoll({ ...cur, myVote: optionId })
+      // counts/percentages arrive via the poll:updated broadcast
+      await pollService.vote(poll.id, optionId)
     } catch (e) {
       toast.error(errorMessage(e))
     } finally {
@@ -34,38 +32,40 @@ export function PollCard({ poll }: { poll: Poll }) {
           <BarChart3 className="h-4 w-4" />
         </div>
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Poll</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Poll by {poll.createdByUsername}</div>
           <div className="font-semibold leading-snug">{poll.question}</div>
         </div>
       </div>
       <div className="space-y-2">
         {poll.options.map((o) => {
-          const pct = total ? Math.round((o.votes / total) * 100) : 0
-          const selected = poll.myVote === o.id
+          const selected = mine === o.id
           return (
             <button
               key={o.id}
               onClick={() => vote(o.id)}
-              disabled={!!pending}
+              disabled={!!pending || poll.isClosed}
               aria-pressed={selected}
               className={cn(
                 'relative flex w-full items-center justify-between overflow-hidden rounded-xl border px-3 py-2.5 text-left text-sm transition-colors',
                 selected ? 'border-primary' : 'border-line hover:border-primary/50',
               )}
             >
-              <span aria-hidden className={cn('absolute inset-y-0 left-0 transition-all duration-500', selected ? 'bg-primary/30' : 'bg-surface-3')} style={{ width: `${pct}%` }} />
+              <span aria-hidden className={cn('absolute inset-y-0 left-0 transition-all duration-500', selected ? 'bg-primary/30' : 'bg-surface-3')} style={{ width: `${o.percentage}%` }} />
               <span className="relative flex items-center gap-2 font-medium">
                 {selected && <Check className="h-4 w-4 text-accent" />}
                 {o.text}
               </span>
               <span className="relative text-xs tabular-nums text-muted">
-                {pct}% · {o.votes}
+                {Math.round(o.percentage)}% · {o.votes}
               </span>
             </button>
           )
         })}
       </div>
-      <div className="mt-3 text-xs text-muted">{total} {total === 1 ? 'vote' : 'votes'}</div>
+      <div className="mt-3 text-xs text-muted">
+        {poll.totalVotes} {poll.totalVotes === 1 ? 'vote' : 'votes'}
+        {poll.isClosed && ' · closed'}
+      </div>
     </div>
   )
 }

@@ -7,14 +7,14 @@ import { useTypingEmitter } from '@/hooks/usePresence'
 import { useChatStore } from '@/store/chatStore'
 
 interface Props {
-  roomId: string
+  roomCode: string
   disabled: boolean
   typing: { id: string; username: string }[]
   onSend: (content: string, replyToId?: string) => Promise<unknown>
   onEdit: (id: string, content: string) => unknown
 }
 
-export function Composer({ roomId, disabled, typing, onSend, onEdit }: Props) {
+export function Composer({ roomCode, disabled, typing, onSend, onEdit }: Props) {
   const replyTo = useChatStore((s) => s.replyTo)
   const editing = useChatStore((s) => s.editing)
   const setReplyTo = useChatStore((s) => s.setReplyTo)
@@ -23,7 +23,7 @@ export function Composer({ roomId, disabled, typing, onSend, onEdit }: Props) {
   const [emoji, setEmoji] = useState(false)
   const [sending, setSending] = useState(false)
   const ta = useRef<HTMLTextAreaElement>(null)
-  const { ping, stop } = useTypingEmitter(roomId)
+  const { ping, stop } = useTypingEmitter(roomCode)
 
   useEffect(() => {
     if (editing) setText(editing.content)
@@ -83,7 +83,7 @@ export function Composer({ roomId, disabled, typing, onSend, onEdit }: Props) {
     })
   }
 
-  const banner = editing ? { icon: Pencil, label: 'Editing message', body: editing.content } : replyTo ? { icon: Reply, label: `Replying to ${replyTo.username}`, body: replyTo.content } : null
+  const banner = editing ? { icon: Pencil, label: 'Editing message', body: editing.content } : replyTo ? { icon: Reply, label: `Replying to ${replyTo.senderUsername}`, body: replyTo.content } : null
 
   return (
     <div className="px-4 pb-4">

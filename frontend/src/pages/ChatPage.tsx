@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { MessageCircleHeart, LogIn, Plus } from 'lucide-react'
-import { toast } from 'sonner'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { Drawer } from '@/components/layout/Drawer'
 import { ConnectionBanner } from '@/components/layout/ConnectionBanner'
@@ -20,7 +19,6 @@ import { useMessages } from '@/hooks/useMessages'
 import { usePresence } from '@/hooks/usePresence'
 import { useAuthStore } from '@/store/authStore'
 import { useChatStore } from '@/store/chatStore'
-import { errorMessage } from '@/services/api'
 import type { Room } from '@/types/room'
 
 type ModalName = 'create' | 'join' | 'settings' | 'poll' | 'games' | null
@@ -31,22 +29,17 @@ export default function ChatPage() {
   const logout = useAuthStore((s) => s.logout)
   const room = useChatStore((s) => s.activeRoom)
   const connection = useChatStore((s) => s.connection)
-  const polls = useChatStore((s) => (room ? s.polls[room.id] : undefined)) ?? []
+  const polls = useChatStore((s) => (room ? s.polls[room.code] : undefined)) ?? []
   const setReplyTo = useChatStore((s) => s.setReplyTo)
   const setEditing = useChatStore((s) => s.setEditing)
-  const { refreshAvailable, enterRoom, createRoom, joinRoom } = useRooms()
-  const { messages, status, error, reload, send, edit, remove, react } = useMessages(room?.id ?? null)
-  const { typing } = usePresence(room?.id ?? null)
+  const { enterRoom, createRoom, joinRoom } = useRooms()
+  const { messages, status, error, reload, send, edit, remove, react } = useMessages(room?.code ?? null)
+  const { typing } = usePresence(room?.code ?? null)
   const [modal, setModal] = useState<ModalName>(null)
   const [left, setLeft] = useState(false)
   const [right, setRight] = useState(false)
 
-  useEffect(() => { void refreshAvailable() }, [refreshAvailable])
-
   const pick = (r: Room) => { enterRoom(r); setLeft(false) }
-  const joinAvailable = async (r: Room) => {
-    try { await joinRoom(r.code); setLeft(false) } catch (e) { toast.error(errorMessage(e)) }
-  }
   const handleLogout = () => {
     setModal(null)
     useChatStore.getState().setActiveRoom(null)
@@ -59,7 +52,6 @@ export default function ChatPage() {
       onJoin={() => { setModal('join'); setLeft(false) }}
       onSettings={() => { setModal('settings'); setLeft(false) }}
       onSelect={pick}
-      onJoinAvailable={joinAvailable}
     />
   )
 
@@ -85,7 +77,7 @@ export default function ChatPage() {
                 onDelete={(m) => remove(m.id)}
                 onReact={(m, e) => react(m.id, e)}
               />
-              <Composer roomId={room.id} disabled={connection !== 'connected'} typing={typing} onSend={send} onEdit={edit} />
+              <Composer roomCode={room.code} disabled={connection !== 'connected'} typing={typing} onSend={send} onEdit={edit} />
             </>
           ) : (
             <div className="grid flex-1 place-items-center p-6">
@@ -116,8 +108,8 @@ export default function ChatPage() {
       <CreateRoomModal open={modal === 'create'} onClose={() => setModal(null)} onCreate={createRoom} onEnter={enterRoom} />
       <JoinRoomModal open={modal === 'join'} onClose={() => setModal(null)} onJoin={joinRoom} />
       <SettingsModal open={modal === 'settings'} onClose={() => setModal(null)} onLogout={handleLogout} />
-      {room && <PollModal open={modal === 'poll'} roomId={room.id} onClose={() => setModal(null)} />}
-      {room && <GamesPanel open={modal === 'games'} roomId={room.id} onClose={() => setModal(null)} />}
+      {room && <PollModal open={modal === 'poll'} roomCode={room.code} onClose={() => setModal(null)} />}
+      {room && <GamesPanel open={modal === 'games'} roomCode={room.code} onClose={() => setModal(null)} />}
     </div>
   )
 }

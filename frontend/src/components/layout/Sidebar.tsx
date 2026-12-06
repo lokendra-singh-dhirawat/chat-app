@@ -1,4 +1,4 @@
-import { Hash, Lock, LogIn, Plus, Settings } from 'lucide-react'
+import { Hash, LogIn, Plus, Settings } from 'lucide-react'
 import { Logo } from '@/components/ui/Logo'
 import { Button } from '@/components/ui/Button'
 import { Avatar } from '@/components/ui/Avatar'
@@ -6,18 +6,17 @@ import { ConnectionDot } from './ConnectionBanner'
 import { useAuthStore } from '@/store/authStore'
 import { useChatStore } from '@/store/chatStore'
 import type { Room } from '@/types/room'
-import { cn } from '@/lib/utils'
+import { avatarFor, cn } from '@/lib/utils'
 
 interface Props {
   onCreate: () => void
   onJoin: () => void
   onSettings: () => void
   onSelect: (r: Room) => void
-  onJoinAvailable: (r: Room) => void
 }
 
 function RoomRow({ room, active, onClick }: { room: Room; active?: boolean; onClick: () => void }) {
-  const Icon = room.isPrivate ? Lock : Hash
+  const Icon = Hash
   return (
     <button
       onClick={onClick}
@@ -33,12 +32,10 @@ function RoomRow({ room, active, onClick }: { room: Room; active?: boolean; onCl
   )
 }
 
-export function Sidebar({ onCreate, onJoin, onSettings, onSelect, onJoinAvailable }: Props) {
+export function Sidebar({ onCreate, onJoin, onSettings, onSelect }: Props) {
   const user = useAuthStore((s) => s.user)!
   const recent = useAuthStore((s) => s.recentRooms)
-  const available = useChatStore((s) => s.availableRooms)
-  const activeId = useChatStore((s) => s.activeRoomId)
-  const discover = available.filter((r) => !r.isPrivate && !recent.some((x) => x.id === r.id))
+  const activeCode = useChatStore((s) => s.activeRoom?.code)
 
   return (
     <div className="flex h-full flex-col">
@@ -61,21 +58,13 @@ export function Sidebar({ onCreate, onJoin, onSettings, onSelect, onJoinAvailabl
           {recent.length === 0 ? (
             <p className="px-3 text-xs text-muted">Nothing yet — create a room or join with a code.</p>
           ) : (
-            recent.map((r) => <RoomRow key={r.id} room={r} active={r.id === activeId} onClick={() => onSelect(r)} />)
+            recent.map((r) => <RoomRow key={r.code} room={r} active={r.code === activeCode} onClick={() => onSelect(r)} />)
           )}
         </section>
-        {discover.length > 0 && (
-          <section>
-            <h2 className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">Available rooms</h2>
-            {discover.map((r) => (
-              <RoomRow key={r.id} room={r} onClick={() => onJoinAvailable(r)} />
-            ))}
-          </section>
-        )}
       </nav>
 
       <div className="flex items-center gap-3 border-t border-line p-3">
-        <Avatar value={user.avatar} name={user.username} size={36} status="online" />
+        <Avatar value={user.avatar || avatarFor(user.id)} name={user.username} size={36} status="online" />
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-semibold">{user.username}</div>
           <ConnectionDot />

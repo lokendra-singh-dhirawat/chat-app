@@ -3,46 +3,46 @@ import type { Message } from '@/types/message'
 import type { Room } from '@/types/room'
 import type { Member } from '@/types/user'
 import type { Poll } from '@/types/poll'
-import type { GameState } from '@/types/game'
+import type { GameSession } from '@/types/game'
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected'
+export type TypingUser = { id: string; username: string }
 
 interface ChatState {
   connection: ConnectionStatus
-  activeRoomId: string | null
   activeRoom: Room | null
-  availableRooms: Room[]
+  /** all below are keyed by room code */
   messages: Record<string, Message[]>
   historyStatus: Record<string, 'loading' | 'ready' | 'error'>
   historyError: Record<string, string>
   members: Record<string, Member[]>
-  typing: Record<string, { id: string; username: string }[]>
+  typing: Record<string, TypingUser[]>
   polls: Record<string, Poll[]>
-  games: Record<string, GameState | null>
+  games: Record<string, GameSession | null>
   replyTo: Message | null
   editing: Message | null
 
   setConnection: (c: ConnectionStatus) => void
   setActiveRoom: (room: Room | null) => void
-  setAvailableRooms: (r: Room[]) => void
-  setMessages: (roomId: string, m: Message[]) => void
+  setMessages: (code: string, m: Message[]) => void
   upsertMessage: (m: Message) => void
-  removeMessage: (roomId: string, id: string) => void
-  setHistoryStatus: (roomId: string, s: 'loading' | 'ready' | 'error', err?: string) => void
-  setMembers: (roomId: string, m: Member[]) => void
-  setTyping: (roomId: string, users: { id: string; username: string }[]) => void
-  setPolls: (roomId: string, p: Poll[]) => void
+  patchMessage: (code: string, id: string, patch: Partial<Message>) => void
+  removeMessage: (code: string, id: string) => void
+  addNotice: (code: string, text: string) => void
+  setHistoryStatus: (code: string, s: 'loading' | 'ready' | 'error', err?: string) => void
+  setMembers: (code: string, m: Member[]) => void
+  setTyping: (code: string, users: TypingUser[]) => void
   upsertPoll: (p: Poll) => void
-  setGame: (roomId: string, g: GameState | null) => void
+  setGame: (code: string, g: GameSession | null) => void
   setReplyTo: (m: Message | null) => void
   setEditing: (m: Message | null) => void
 }
 
+let noticeSeq = 0
+
 export const useChatStore = create<ChatState>((set) => ({
   connection: 'disconnected',
-  activeRoomId: null,
   activeRoom: null,
-  availableRooms: [],
   messages: {},
   historyStatus: {},
   historyError: {},
@@ -54,35 +54,48 @@ export const useChatStore = create<ChatState>((set) => ({
   editing: null,
 
   setConnection: (connection) => set({ connection }),
-  setActiveRoom: (room) => set({ activeRoom: room, activeRoomId: room?.id ?? null, replyTo: null, editing: null }),
-  setAvailableRooms: (availableRooms) => set({ availableRooms }),
-  setMessages: (roomId, m) => set((s) => ({ messages: { ...s.messages, [roomId]: m } })),
+  setActiveRoom: (activeRoom) => set({ activeRoom, replyTo: null, editing: null }),
+  setMessages: (code, m) =>
+    set((s) => {
+      // keep local notices (joined/left/poll) across history reloads
+      const notices = (s.messages[code] ?? []).filter((x) => x.id.startsWith('local-'))
+      const merged = [...m, ...notices].sort((a, b) => +new Date(a.timestamp) - +new Date(b.timestamp))
+      return { messages: { ...s.messages, [code]: merged } }
+    }),
   upsertMessage: (m) =>
     set((s) => {
-      const list = s.messages[m.roomId] ?? []
+      const list = s.messages[m.roomCode] ?? []
       const i = list.findIndex((x) => x.id === m.id)
-      const next = i >= 0 ? list.map((x, j) => (j === i ? m : x)) : [...list, m]
-      return { messages: { ...s.messages, [m.roomId]: next } }
+      return { messages: { ...s.messages, [m.roomCode]: i >= 0 ? list.map((x, j) => (j === i ? m : x)) : [...list, m] } }
     }),
-  removeMessage: (roomId, id) =>
-    set((s) => ({ messages: { ...s.messages, [roomId]: (s.messages[roomId] ?? []).filter((m) => m.id !== id) } })),
-  setHistoryStatus: (roomId, status, err) =>
-    set((s) => ({
-      historyStatus: { ...s.historyStatus, [roomId]: status },
-      historyError: { ...s.historyError, [roomId]: err ?? '' },
-    })),
-  setMembers: (roomId, m) => set((s) => ({ members: { ...s.members, [roomId]: m } })),
-  setTyping: (roomId, users) => set((s) => ({ typing: { ...s.typing, [roomId]: users } })),
-  setPolls: (roomId, p) => set((s) => ({ polls: { ...s.polls, [roomId]: p } })),
+  patchMessage: (code, id, patch) =>
+    set((s) => ({ messages: { ...s.messages, [code]: (s.messages[code] ?? []).map((m) => (m.id === id ? { ...m, ...patch } : m)) } })),
+  removeMessage: (code, id) => set((s) => ({ messages: { ...s.messages, [code]: (s.messages[code] ?? []).filter((m) => m.id !== id) } })),
+  addNotice: (code, text) =>
+    set((s) => {
+      const m: Message = {
+        id: `local-${Date.now()}-${noticeSeq++}`,
+        roomCode: code,
+        type: 'system',
+        senderId: '',
+        senderUsername: '',
+        content: text,
+        timestamp: new Date().toISOString(),
+        reactions: {},
+      }
+      return { messages: { ...s.messages, [code]: [...(s.messages[code] ?? []), m] } }
+    }),
+  setHistoryStatus: (code, status, err) =>
+    set((s) => ({ historyStatus: { ...s.historyStatus, [code]: status }, historyError: { ...s.historyError, [code]: err ?? '' } })),
+  setMembers: (code, m) => set((s) => ({ members: { ...s.members, [code]: m } })),
+  setTyping: (code, users) => set((s) => ({ typing: { ...s.typing, [code]: users } })),
   upsertPoll: (p) =>
     set((s) => {
-      const list = s.polls[p.roomId] ?? []
+      const list = s.polls[p.roomCode] ?? []
       const i = list.findIndex((x) => x.id === p.id)
-      // keep my own vote marker when the server broadcast doesn't carry it
-      const merged = i >= 0 ? { ...p, myVote: p.myVote ?? list[i].myVote } : p
-      return { polls: { ...s.polls, [p.roomId]: i >= 0 ? list.map((x, j) => (j === i ? merged : x)) : [...list, merged] } }
+      return { polls: { ...s.polls, [p.roomCode]: i >= 0 ? list.map((x, j) => (j === i ? p : x)) : [...list, p] } }
     }),
-  setGame: (roomId, g) => set((s) => ({ games: { ...s.games, [roomId]: g } })),
+  setGame: (code, g) => set((s) => ({ games: { ...s.games, [code]: g } })),
   setReplyTo: (replyTo) => set({ replyTo, editing: null }),
   setEditing: (editing) => set({ editing, replyTo: null }),
 }))

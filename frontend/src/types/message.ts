@@ -1,20 +1,15 @@
-export interface ReplyRef {
-  id: string
-  username: string
-  content: string
-}
-
 export interface Message {
   id: string
-  roomId: string
-  type: 'user' | 'system'
-  userId: string
-  username: string
-  avatar: string
+  roomCode: string
+  /** 'system' messages are local notices derived from real socket events */
+  type: 'text' | 'system'
+  senderId: string
+  senderUsername: string
   content: string
-  createdAt: string
-  edited?: boolean
-  replyTo?: ReplyRef | null
-  /** emoji -> list of userIds */
+  timestamp: string
+  /** id of the message being replied to */
+  replyTo?: string
+  editedAt?: string
+  /** emoji -> userIds */
   reactions: Record<string, string[]>
 }

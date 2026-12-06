@@ -14,14 +14,15 @@ const NAME_RE = /^[\w .-]+$/
 export function validateUsername(v: string) {
   const t = v.trim()
   if (t.length < 2) return 'Username must be at least 2 characters'
-  if (t.length > 20) return 'Username must be 20 characters or fewer'
+  if (t.length > 32) return 'Username must be 32 characters or fewer'
   if (!NAME_RE.test(t)) return 'Use letters, numbers, spaces, . _ - only'
   return ''
 }
 
 export default function WelcomePage() {
   const navigate = useNavigate()
-  const setUser = useAuthStore((s) => s.setUser)
+  const setSession = useAuthStore((s) => s.setSession)
+  const notice = useAuthStore((s) => s.notice)
   const [username, setUsername] = useState('')
   const [avatar, setAvatar] = useState(AVATARS[0])
   const [touched, setTouched] = useState(false)
@@ -37,8 +38,8 @@ export default function WelcomePage() {
     setLoading(true)
     setServerError('')
     try {
-      const user = await userService.createSession(username.trim(), avatar)
-      setUser(user)
+      const { user, token } = await userService.join(username.trim(), avatar)
+      setSession(user, token)
       navigate('/chat')
     } catch (err) {
       setServerError(errorMessage(err))
@@ -65,7 +66,7 @@ export default function WelcomePage() {
             <Input
               autoFocus
               value={username}
-              maxLength={24}
+              maxLength={32}
               invalid={!!error}
               placeholder="What should we call you?"
               onChange={(e) => setUsername(e.target.value)}
@@ -94,10 +95,10 @@ export default function WelcomePage() {
             </div>
           </div>
 
-          {serverError && (
+          {(serverError || notice) && !loading && (
             <div role="alert" className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/10 p-3 text-sm text-danger">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              {serverError}
+              {serverError || notice}
             </div>
           )}
 

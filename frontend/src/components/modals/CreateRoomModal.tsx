@@ -10,26 +10,25 @@ import type { Room } from '@/types/room'
 interface Props {
   open: boolean
   onClose: () => void
-  onCreate: (i: { name: string; description: string; isPrivate: boolean }) => Promise<Room>
+  onCreate: (i: { name: string; description: string }) => Promise<Room>
   onEnter: (r: Room) => void
 }
 
 export function CreateRoomModal({ open, onClose, onCreate, onEnter }: Props) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-  const [isPrivate, setPrivate] = useState(false)
   const [touched, setTouched] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [created, setCreated] = useState<Room | null>(null)
 
-  const nameErr = touched && (name.trim().length < 2 ? 'Room name must be at least 2 characters' : name.length > 40 ? 'Max 40 characters' : '')
+  const nameErr = touched && (name.trim().length < 2 ? 'Room name must be at least 2 characters' : name.length > 64 ? 'Max 64 characters' : '')
 
   const reset = (o: boolean) => {
     if (o) return
     onClose()
     setTimeout(() => {
-      setName(''); setDescription(''); setPrivate(false); setTouched(false); setError(''); setCreated(null)
+      setName(''); setDescription(''); setTouched(false); setError(''); setCreated(null)
     }, 200)
   }
 
@@ -40,7 +39,7 @@ export function CreateRoomModal({ open, onClose, onCreate, onEnter }: Props) {
     setLoading(true)
     setError('')
     try {
-      setCreated(await onCreate({ name: name.trim(), description: description.trim(), isPrivate }))
+      setCreated(await onCreate({ name: name.trim(), description: description.trim() }))
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -64,18 +63,11 @@ export function CreateRoomModal({ open, onClose, onCreate, onEnter }: Props) {
       ) : (
         <form onSubmit={submit} className="space-y-4" noValidate>
           <Field label="Room name" error={nameErr || undefined}>
-            <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={40} invalid={!!nameErr} placeholder="Friday night squad" />
+            <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={64} invalid={!!nameErr} placeholder="Friday night squad" />
           </Field>
           <Field label="Description (optional)">
-            <Textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={140} placeholder="What's this room about?" />
+            <Textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} placeholder="What's this room about?" />
           </Field>
-          <label className="flex cursor-pointer items-center justify-between rounded-xl border border-line bg-surface-2 p-3">
-            <span>
-              <span className="block text-sm font-medium">Private room</span>
-              <span className="block text-xs text-muted">Hidden from the room list; join by code only.</span>
-            </span>
-            <input type="checkbox" checked={isPrivate} onChange={(e) => setPrivate(e.target.checked)} className="h-4 w-4 accent-violet-500" />
-          </label>
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
           <Button type="submit" className="w-full" loading={loading}>Create room</Button>
         </form>

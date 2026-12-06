@@ -8,20 +8,8 @@ import { useChatStore } from '@/store/chatStore'
 import type { Room, CreateRoomInput } from '@/types/room'
 
 export function useRooms() {
-  const user = useAuthStore((s) => s.user)
   const rememberRoom = useAuthStore((s) => s.rememberRoom)
   const setActiveRoom = useChatStore((s) => s.setActiveRoom)
-  const setAvailable = useChatStore((s) => s.setAvailableRooms)
-
-  /** Public rooms list. Endpoint support is optional — failure just hides the section. */
-  const refreshAvailable = useCallback(async () => {
-    if (!user) return
-    try {
-      setAvailable(await roomService.list(user.id))
-    } catch {
-      setAvailable([])
-    }
-  }, [user, setAvailable])
 
   const enterRoom = useCallback(
     (room: Room) => {
@@ -33,37 +21,35 @@ export function useRooms() {
 
   const createRoom = useCallback(
     async (input: CreateRoomInput) => {
-      if (!user) throw new Error('Not signed in')
-      const room = await roomService.create(input, user.id)
+      const room = await roomService.create(input)
       rememberRoom(room)
-      void refreshAvailable()
       return room
     },
-    [user, rememberRoom, refreshAvailable],
+    [rememberRoom],
   )
 
   const joinRoom = useCallback(
     async (code: string) => {
-      if (!user) throw new Error('Not signed in')
-      const room = await roomService.join(code, user.id)
+      const room = await roomService.join(code)
       enterRoom(room)
       return room
     },
-    [user, enterRoom],
+    [enterRoom],
   )
 
   const leaveRoom = useCallback(
     async (room: Room) => {
       try {
-        await emitAck(E.emit.leaveRoom, { roomId: room.id, userId: user?.id })
+        await emitAck(E.emit.leaveRoom, { roomCode: room.code })
       } catch (e) {
         toast.error(errorMessage(e))
+        return
       }
-      useAuthStore.getState().forgetRoom(room.id)
-      if (useChatStore.getState().activeRoomId === room.id) setActiveRoom(null)
+      useAuthStore.getState().forgetRoom(room.code)
+      if (useChatStore.getState().activeRoom?.code === room.code) setActiveRoom(null)
     },
-    [user, setActiveRoom],
+    [setActiveRoom],
   )
 
-  return { refreshAvailable, enterRoom, createRoom, joinRoom, leaveRoom }
+  return { enterRoom, createRoom, joinRoom, leaveRoom }
 }

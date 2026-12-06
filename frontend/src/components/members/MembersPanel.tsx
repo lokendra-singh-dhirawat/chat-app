@@ -1,5 +1,6 @@
-import { Crown, Hash, Lock, Users } from 'lucide-react'
+import { Crown, Hash, Users } from 'lucide-react'
 import { Avatar } from '@/components/ui/Avatar'
+import { avatarFor } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { usePresence } from '@/hooks/usePresence'
 import { useAuthStore } from '@/store/authStore'
@@ -8,24 +9,24 @@ import { useChatStore } from '@/store/chatStore'
 export function MembersPanel() {
   const room = useChatStore((s) => s.activeRoom)
   const me = useAuthStore((s) => s.user)
-  const { members } = usePresence(room?.id ?? null)
-  const loaded = useChatStore((s) => (room ? s.historyStatus[room.id] : undefined))
+  const { members } = usePresence(room?.code ?? null)
+  const loaded = useChatStore((s) => (room ? s.historyStatus[room.code] : undefined))
 
   if (!room) return <div className="p-4 text-sm text-muted">Select a room to see its members.</div>
 
-  const online = members.filter((m) => m.status !== 'offline')
-  const offline = members.filter((m) => m.status === 'offline')
+  const online = members.filter((m) => m.isOnline)
+  const offline = members.filter((m) => !m.isOnline)
 
   const Row = ({ m }: { m: (typeof members)[number] }) => (
     <li className="flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-surface-2">
-      <Avatar value={m.avatar} name={m.username} size={32} status={m.status} />
+      <Avatar value={m.id === me?.id && me.avatar ? me.avatar : avatarFor(m.id)} name={m.username} size={32} status={m.isOnline ? 'online' : 'offline'} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 text-sm font-medium">
           <span className="truncate">{m.username}</span>
           {m.id === me?.id && <span className="text-xs text-muted">(you)</span>}
           {m.isAdmin && <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" aria-label="Admin" />}
         </div>
-        <div className="text-xs capitalize text-muted">{m.status}</div>
+        <div className="text-xs text-muted">{m.isOnline ? 'Online' : 'Offline'}</div>
       </div>
     </li>
   )
@@ -59,11 +60,11 @@ export function MembersPanel() {
       <div className="space-y-2 border-t border-line p-4 text-sm">
         <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted">Room info</h3>
         <div className="flex items-center gap-2 font-medium">
-          {room.isPrivate ? <Lock className="h-4 w-4 text-accent" /> : <Hash className="h-4 w-4 text-accent" />}
+          <Hash className="h-4 w-4 text-accent" />
           {room.name}
         </div>
         {room.description && <p className="text-xs leading-relaxed text-muted">{room.description}</p>}
-        <div className="text-xs text-muted">{room.isPrivate ? 'Private room — invite only' : 'Public room'}</div>
+        <div className="text-xs text-muted">Invite code <span className="font-mono font-semibold tracking-widest">{room.code}</span></div>
       </div>
     </div>
   )

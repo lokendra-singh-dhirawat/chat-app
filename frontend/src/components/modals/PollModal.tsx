@@ -7,9 +7,9 @@ import { pollService } from '@/services/poll.service'
 import { errorMessage } from '@/services/api'
 import { toast } from 'sonner'
 
-const MAX = 6
+const MAX = 10
 
-export function PollModal({ open, roomId, onClose }: { open: boolean; roomId: string; onClose: () => void }) {
+export function PollModal({ open, roomCode, onClose }: { open: boolean; roomCode: string; onClose: () => void }) {
   const [question, setQuestion] = useState('')
   const [options, setOptions] = useState(['', ''])
   const [loading, setLoading] = useState(false)
@@ -30,7 +30,7 @@ export function PollModal({ open, roomId, onClose }: { open: boolean; roomId: st
     setLoading(true)
     setError('')
     try {
-      await pollService.create(roomId, question.trim(), opts)
+      await pollService.create(roomCode, question.trim(), opts)
       toast.success('Poll created')
       close(false)
     } catch (err) {
@@ -44,7 +44,7 @@ export function PollModal({ open, roomId, onClose }: { open: boolean; roomId: st
     <Modal open={open} onOpenChange={close} title="Create a poll" description="Let the room decide.">
       <form onSubmit={submit} className="space-y-4" noValidate>
         <Field label="Question">
-          <Input autoFocus value={question} maxLength={120} onChange={(e) => setQuestion(e.target.value)} placeholder="Pizza or tacos?" />
+          <Input autoFocus value={question} maxLength={200} onChange={(e) => setQuestion(e.target.value)} placeholder="Pizza or tacos?" />
         </Field>
         <div className="space-y-2">
           <span className="text-xs font-medium text-muted">Options</span>

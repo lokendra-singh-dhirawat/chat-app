@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Copy, Pencil, Reply, SmilePlus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Avatar } from '@/components/ui/Avatar'
-import { cn, formatTime } from '@/lib/utils'
+import { avatarFor, cn, formatTime } from '@/lib/utils'
+import { useAuthStore } from '@/store/authStore'
 import type { Message } from '@/types/message'
 
 const QUICK = ['👍', '❤️', '😂', '🎉', '😮', '🙏']
@@ -14,6 +15,7 @@ interface Props {
   myId: string
   onReply: (m: Message) => void
   onEdit: (m: Message) => void
+  replyPreview?: { username: string; content: string } | null
   onDelete: (m: Message) => void
   onReact: (m: Message, emoji: string) => void
 }
@@ -26,7 +28,9 @@ export function SystemMessage({ message }: { message: Message }) {
   )
 }
 
-export function MessageItem({ message: m, mine, grouped, myId, onReply, onEdit, onDelete, onReact }: Props) {
+export function MessageItem({ message: m, mine, grouped, myId, replyPreview, onReply, onEdit, onDelete, onReact }: Props) {
+  const myAvatar = useAuthStore((s) => s.user?.avatar)
+  const avatar = mine && myAvatar ? myAvatar : avatarFor(m.senderId)
   const [picker, setPicker] = useState(false)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -68,13 +72,13 @@ export function MessageItem({ message: m, mine, grouped, myId, onReply, onEdit, 
         setMenu({ x: Math.min(e.clientX, window.innerWidth - 180), y: Math.min(e.clientY, window.innerHeight - 200) })
       }}
     >
-      <div className="w-9 shrink-0">{!grouped && <Avatar value={m.avatar} name={m.username} size={36} />}</div>
+      <div className="w-9 shrink-0">{!grouped && <Avatar value={avatar} name={m.senderUsername} size={36} />}</div>
 
       <div className={cn('flex min-w-0 max-w-[78%] flex-col', mine ? 'items-end' : 'items-start')}>
         {!grouped && (
           <div className={cn('mb-1 flex items-baseline gap-2 px-1', mine && 'flex-row-reverse')}>
-            <span className="text-sm font-semibold">{mine ? 'You' : m.username}</span>
-            <time className="text-[11px] text-muted" dateTime={m.createdAt}>{formatTime(m.createdAt)}</time>
+            <span className="text-sm font-semibold">{mine ? 'You' : m.senderUsername}</span>
+            <time className="text-[11px] text-muted" dateTime={m.timestamp}>{formatTime(m.timestamp)}</time>
           </div>
         )}
 
@@ -85,14 +89,16 @@ export function MessageItem({ message: m, mine, grouped, myId, onReply, onEdit, 
               mine ? 'rounded-tr-md bg-bubble-me text-bubble-me-fg' : 'rounded-tl-md border border-line bg-surface-2',
             )}
           >
-            {m.replyTo && (
+            {m.replyTo && (replyPreview ? (
               <div className={cn('mb-1.5 border-l-2 pl-2 text-xs', mine ? 'border-white/50 text-white/75' : 'border-primary text-muted')}>
-                <div className="font-semibold">{m.replyTo.username}</div>
-                <div className="line-clamp-2">{m.replyTo.content}</div>
+                <div className="font-semibold">{replyPreview.username}</div>
+                <div className="line-clamp-2">{replyPreview.content}</div>
               </div>
-            )}
+            ) : (
+              <div className={cn('mb-1.5 border-l-2 pl-2 text-xs italic', mine ? 'border-white/50 text-white/75' : 'border-primary text-muted')}>Original message unavailable</div>
+            ))}
             {m.content}
-            {m.edited && <span className="ml-1.5 text-[10px] opacity-60">(edited)</span>}
+            {m.editedAt && <span className="ml-1.5 text-[10px] opacity-60">(edited)</span>}
           </div>
 
           {/* hover toolbar */}
@@ -145,7 +151,7 @@ export function MessageItem({ message: m, mine, grouped, myId, onReply, onEdit, 
             })}
           </div>
         )}
-        {grouped && <time className="sr-only">{formatTime(m.createdAt)}</time>}
+        {grouped && <time className="sr-only">{formatTime(m.timestamp)}</time>}
       </div>
 
       {menu && (

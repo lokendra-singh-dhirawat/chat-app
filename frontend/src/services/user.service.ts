@@ -1,21 +1,16 @@
 import type { User } from '@/types/user'
-import { request, unwrap } from './api'
-
-export const normalizeUser = (r: any): User => ({
-  id: String(r.id ?? r._id ?? r.userId),
-  username: String(r.username ?? r.name ?? 'Unknown'),
-  avatar: String(r.avatar ?? '🦊'),
-})
+import { request } from './api'
+import { avatarFor } from '@/lib/utils'
 
 export const userService = {
-  /** INTEGRATION POINT: POST /users { username, avatar } */
-  async createSession(username: string, avatar: string): Promise<User> {
-    const res = await request('/users', { method: 'POST', json: { username, avatar } })
-    return normalizeUser(unwrap(res, 'user'))
+  /** POST /users/join → { user, token }. Avatar is local-only. */
+  async join(username: string, avatar: string): Promise<{ user: User; token: string }> {
+    const d = await request<{ user: any; token: string }>('/users/join', { method: 'POST', json: { username }, auth: false })
+    return { user: { id: d.user.id, username: d.user.username, avatar }, token: d.token }
   },
-  /** INTEGRATION POINT: PATCH /users/:id { username } */
-  async updateUsername(id: string, username: string): Promise<User> {
-    const res = await request(`/users/${id}`, { method: 'PATCH', json: { username } })
-    return normalizeUser(unwrap(res, 'user'))
+  /** PATCH /users/:id */
+  async updateUsername(user: User, username: string): Promise<User> {
+    const d = await request<{ user: any }>(`/users/${user.id}`, { method: 'PATCH', json: { username } })
+    return { id: d.user.id, username: d.user.username, avatar: user.avatar || avatarFor(user.id) }
   },
 }
