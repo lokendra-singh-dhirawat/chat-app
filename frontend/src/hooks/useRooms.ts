@@ -55,14 +55,14 @@ export function useRooms() {
   const leaveRoom = useCallback(
     async (room: Room) => {
       try {
-        await emitAck(E.emit.leaveRoom, { roomId: room.id, userId: user?.id })
+        await emitAck(E.emit.leaveRoom, { roomCode: room.code || room.id })
       } catch (e) {
         toast.error(errorMessage(e))
       }
       useAuthStore.getState().forgetRoom(room.id)
       if (useChatStore.getState().activeRoomId === room.id) setActiveRoom(null)
     },
-    [user, setActiveRoom],
+    [setActiveRoom],
   )
 
   return { refreshAvailable, enterRoom, createRoom, joinRoom, leaveRoom }

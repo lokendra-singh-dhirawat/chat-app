@@ -21,7 +21,7 @@ export function validateUsername(v: string) {
 
 export default function WelcomePage() {
   const navigate = useNavigate()
-  const setUser = useAuthStore((s) => s.setUser)
+  const setSession = useAuthStore((s) => s.setSession)
   const [username, setUsername] = useState('')
   const [avatar, setAvatar] = useState(AVATARS[0])
   const [touched, setTouched] = useState(false)
@@ -37,8 +37,8 @@ export default function WelcomePage() {
     setLoading(true)
     setServerError('')
     try {
-      const user = await userService.createSession(username.trim(), avatar)
-      setUser(user)
+      const { user, token } = await userService.createSession(username.trim(), avatar)
+      setSession(user, token)
       navigate('/chat')
     } catch (err) {
       setServerError(errorMessage(err))

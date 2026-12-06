@@ -19,7 +19,7 @@ export function useTypingEmitter(roomId: string | null) {
   const emit = useCallback(
     (ev: string) => {
       const u = useAuthStore.getState().user
-      if (roomId && u && getSocket().connected) getSocket().emit(ev, { roomId, userId: u.id, username: u.username })
+      if (roomId && u && getSocket().connected) getSocket().emit(ev, { roomCode: roomId })
     },
     [roomId],
   )

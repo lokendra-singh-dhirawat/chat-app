@@ -26,7 +26,7 @@ export function useMessages(roomId: string | null) {
     const st = useChatStore.getState()
     if (!st.messages[roomId]) st.setHistoryStatus(roomId, 'loading')
     try {
-      await emitAck(E.emit.joinRoom, { roomId, userId: user.id })
+      await emitAck(E.emit.joinRoom, { roomCode: roomId })
       const history = await messageService.history(roomId)
       st.setMessages(roomId, history)
       st.setHistoryStatus(roomId, 'ready')

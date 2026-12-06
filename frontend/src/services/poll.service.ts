@@ -1,5 +1,4 @@
 import type { Poll } from '@/types/poll'
-import { request, unwrap } from './api'
 import { emitAck, SOCKET_EVENTS as E } from './socket'
 
 export const normalizePoll = (p: any, myId?: string): Poll => {
@@ -12,7 +11,7 @@ export const normalizePoll = (p: any, myId?: string): Poll => {
   const mine = myId ? options.find((o: any) => o._voters?.includes(myId)) : undefined
   return {
     id: String(p.id ?? p._id),
-    roomId: String(p.roomId ?? p.room),
+    roomId: String(p.roomCode ?? p.roomId ?? p.room),
     question: String(p.question),
     options: options.map(({ _voters, ...o }: any) => o),
     createdBy: p.createdBy ? String(p.createdBy) : undefined,
@@ -22,13 +21,12 @@ export const normalizePoll = (p: any, myId?: string): Poll => {
 }
 
 export const pollService = {
-  /** INTEGRATION POINT: GET /rooms/:id/polls */
-  async list(roomId: string, myId?: string): Promise<Poll[]> {
-    const res = await request(`/rooms/${roomId}/polls`)
-    return (unwrap<any[]>(res, 'polls') ?? []).map((p) => normalizePoll(p, myId))
+  /** Polls arrive live via poll:created and poll:updated socket events */
+  async list(_roomCode: string, _myId?: string): Promise<Poll[]> {
+    return []
   },
-  create: (roomId: string, question: string, options: string[]) =>
-    emitAck(E.emit.createPoll, { roomId, question, options }),
-  vote: (roomId: string, pollId: string, optionId: string) =>
-    emitAck(E.emit.vote, { roomId, pollId, optionId }),
+  create: (roomCode: string, question: string, options: string[]) =>
+    emitAck(E.emit.createPoll, { roomCode, question, options }),
+  vote: (_roomCode: string, pollId: string, optionId: string) =>
+    emitAck(E.emit.vote, { pollId, optionId }),
 }

@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { toast } from 'sonner'
 import { getSocket, disconnectSocket, SOCKET_EVENTS as E } from '@/services/socket'
 import { normalizeMessage } from '@/services/message.service'
 import { normalizeMember } from '@/services/room.service'
@@ -16,6 +17,7 @@ const pick = (p: any, k: string) => (p && typeof p === 'object' && k in p ? p[k]
  */
 export function useSocket() {
   const user = useAuthStore((s) => s.user)
+  const token = useAuthStore((s) => s.token)
   const userId = user?.id
 
   useEffect(() => {
@@ -24,9 +26,30 @@ export function useSocket() {
     const chat = () => useChatStore.getState()
 
     const onConnect = () => {
-      // identify first so the server knows who we are before any room join fires
-      socket.emit(E.emit.identify, { userId: user.id, username: user.username, avatar: user.avatar })
-      chat().setConnection('connected')
+      const currentToken = useAuthStore.getState().token
+      const rejoinByUsername = () => {
+        socket.emit(E.emit.identify, { username: user.username }, (res: any) => {
+          if (res?.success && res.data?.token) {
+            useAuthStore.getState().setSession({ ...user, id: res.data.user.id }, res.data.token)
+            chat().setConnection('connected')
+          } else {
+            useAuthStore.getState().logout()
+          }
+        })
+      }
+
+      if (currentToken) {
+        socket.emit(E.emit.identify, { token: currentToken }, (res: any) => {
+          if (res?.success) {
+            chat().setConnection('connected')
+          } else {
+            // Backend restarted and cleared in-memory users; re-register seamlessly
+            rejoinByUsername()
+          }
+        })
+      } else {
+        rejoinByUsername()
+      }
     }
     const onDisconnect = (reason: string) => {
       chat().setConnection(reason === 'io client disconnect' ? 'disconnected' : 'reconnecting')
@@ -42,21 +65,63 @@ export function useSocket() {
     }
     const onMessageUpdated = (p: any) => chat().upsertMessage(normalizeMessage(pick(p, 'message')))
     const onMessageDeleted = (p: any) => {
-      const roomId = String(p.roomId ?? chat().activeRoomId)
-      chat().removeMessage(roomId, String(p.messageId ?? p.id))
+      const roomKey = String(p.roomCode ?? p.roomId ?? chat().activeRoomId)
+      chat().removeMessage(roomKey, String(p.messageId ?? p.id))
+    }
+    const onMessageReaction = (p: any) => {
+      const roomKey = String(p.roomCode ?? p.roomId ?? chat().activeRoomId)
+      const messageId = String(p.messageId ?? '')
+      const existing = (chat().messages[roomKey] ?? []).find((m) => m.id === messageId)
+      if (existing && p.reactions) {
+        chat().upsertMessage({ ...existing, reactions: p.reactions })
+      }
+    }
+    const onUserJoined = (p: any) => {
+      if (!p?.roomCode || !p?.user) return
+      const me = useAuthStore.getState().user?.id
+      if (p.user.id === me) return
+      chat().upsertMessage({
+        id: `sys-join-${p.user.id}-${Date.now()}`,
+        roomId: String(p.roomCode),
+        type: 'system',
+        userId: 'system',
+        username: 'System',
+        avatar: '✨',
+        content: `${p.user.username} ${p.reconnected ? 'reconnected' : 'joined the room'}`,
+        createdAt: new Date().toISOString(),
+        reactions: {},
+      })
+    }
+    const onUserLeft = (p: any) => {
+      if (!p?.roomCode || !p?.username) return
+      const verb =
+        p.reason === 'removed' ? 'was removed from the room' : p.reason === 'disconnected' ? 'disconnected' : 'left the room'
+      chat().upsertMessage({
+        id: `sys-left-${p.userId ?? p.username}-${Date.now()}`,
+        roomId: String(p.roomCode),
+        type: 'system',
+        userId: 'system',
+        username: 'System',
+        avatar: '👋',
+        content: `${p.username} ${verb}`,
+        createdAt: new Date().toISOString(),
+        reactions: {},
+      })
     }
     const onMembers = (p: any) => {
-      const roomId = String(p.roomId ?? chat().activeRoomId)
+      const roomKey = String(p.roomCode ?? p.roomId ?? chat().activeRoomId)
       const list = (Array.isArray(p) ? p : p.members ?? []) as any[]
-      chat().setMembers(roomId, list.map((m) => normalizeMember(m, chat().activeRoom?.adminId)))
+      const adminId = p.adminId ?? chat().activeRoom?.adminId
+      chat().setMembers(roomKey, list.map((m) => normalizeMember(m, adminId)))
     }
     const onTyping = (p: any) => {
-      const roomId = String(p.roomId ?? chat().activeRoomId)
+      const roomKey = String(p.roomCode ?? p.roomId ?? chat().activeRoomId)
       const me = useAuthStore.getState().user?.id
-      const users = ((p.users ?? []) as any[])
-        .map((u) => ({ id: String(u.id ?? u.userId ?? u), username: String(u.username ?? u.name ?? '') }))
+      const rawUsers = (p.typingUsers ?? p.users ?? []) as any[]
+      const users = rawUsers
+        .map((u) => ({ id: String(u.userId ?? u.id ?? u), username: String(u.username ?? u.name ?? '') }))
         .filter((u) => u.id !== me && u.username)
-      chat().setTyping(roomId, users)
+      chat().setTyping(roomKey, users)
     }
     const onPoll = (p: any) => chat().upsertPoll(normalizePoll(pick(p, 'poll'), useAuthStore.getState().user?.id))
     const onGame = (p: any) => {
@@ -65,20 +130,30 @@ export function useSocket() {
       const state = normalizeGame(g)
       chat().setGame(state.roomId, state)
     }
+    const onError = (p: any) => {
+      if (p?.code === 'REMOVED_FROM_ROOM') {
+        toast.error(p.message || 'You were removed from the room')
+        chat().setActiveRoom(null)
+      }
+    }
 
     socket.on('connect', onConnect)
     socket.on('disconnect', onDisconnect)
     socket.on('connect_error', onConnectError)
     socket.io.on('reconnect_attempt', onReconnectAttempt)
     socket.on(E.on.message, onMessage)
-    socket.on(E.on.system, onMessage)
     socket.on(E.on.messageUpdated, onMessageUpdated)
     socket.on(E.on.messageDeleted, onMessageDeleted)
+    socket.on(E.on.messageReaction, onMessageReaction)
+    socket.on(E.on.userJoined, onUserJoined)
+    socket.on(E.on.userLeft, onUserLeft)
     socket.on(E.on.members, onMembers)
     socket.on(E.on.typing, onTyping)
     socket.on(E.on.pollCreated, onPoll)
     socket.on(E.on.pollUpdated, onPoll)
-    socket.on(E.on.gameState, onGame)
+    socket.on(E.on.gameStarted, onGame)
+    socket.on(E.on.gameUpdated, onGame)
+    socket.on(E.on.error, onError)
 
     chat().setConnection('connecting')
     socket.connect()
@@ -89,18 +164,22 @@ export function useSocket() {
       socket.off('connect_error', onConnectError)
       socket.io.off('reconnect_attempt', onReconnectAttempt)
       socket.off(E.on.message, onMessage)
-      socket.off(E.on.system, onMessage)
       socket.off(E.on.messageUpdated, onMessageUpdated)
       socket.off(E.on.messageDeleted, onMessageDeleted)
+      socket.off(E.on.messageReaction, onMessageReaction)
+      socket.off(E.on.userJoined, onUserJoined)
+      socket.off(E.on.userLeft, onUserLeft)
       socket.off(E.on.members, onMembers)
       socket.off(E.on.typing, onTyping)
       socket.off(E.on.pollCreated, onPoll)
       socket.off(E.on.pollUpdated, onPoll)
-      socket.off(E.on.gameState, onGame)
+      socket.off(E.on.gameStarted, onGame)
+      socket.off(E.on.gameUpdated, onGame)
+      socket.off(E.on.error, onError)
       disconnectSocket()
       chat().setConnection('disconnected')
     }
-    // reconnect only if the identity changes
+    // reconnect only if the identity or token changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId])
+  }, [userId, token])
 }

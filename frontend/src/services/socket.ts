@@ -1,15 +1,10 @@
 import { io, type Socket } from 'socket.io-client'
+import { useAuthStore } from '@/store/authStore'
 import { SOCKET_URL } from './api'
 
-/**
- * ⚠️ INTEGRATION POINT
- * Event names below are ASSUMED — no SOCKET_EVENTS.md was available when this
- * frontend was written. Update ONLY this map (and the normalisers in
- * services/*.service.ts) to match the backend's documentation.
- */
 export const SOCKET_EVENTS = {
   emit: {
-    identify: 'user:identify',
+    identify: 'user:join',
     joinRoom: 'room:join',
     leaveRoom: 'room:leave',
     sendMessage: 'message:send',
@@ -22,18 +17,22 @@ export const SOCKET_EVENTS = {
     createPoll: 'poll:create',
     gameStart: 'game:start',
     gameAction: 'game:action',
-    gameEnd: 'game:end',
+    gameEnd: 'game:action',
   },
   on: {
+    userJoined: 'user:joined',
+    userLeft: 'user:left',
     message: 'message:new',
     messageUpdated: 'message:updated',
     messageDeleted: 'message:deleted',
-    system: 'system:message',
+    messageReaction: 'message:reaction',
     members: 'room:members',
     typing: 'typing:update',
     pollCreated: 'poll:created',
     pollUpdated: 'poll:updated',
-    gameState: 'game:state',
+    gameStarted: 'game:started',
+    gameUpdated: 'game:updated',
+    error: 'error',
   },
 } as const
 
@@ -49,6 +48,10 @@ export function getSocket(): Socket {
       reconnectionDelay: 800,
       reconnectionDelayMax: 5000,
       transports: ['websocket', 'polling'],
+      auth: (cb) => {
+        const token = useAuthStore.getState().token
+        cb(token ? { token } : {})
+      },
     })
   }
   return socket
@@ -60,7 +63,7 @@ export function disconnectSocket() {
   socket = null
 }
 
-/** Emit with an acknowledgement. Rejects on timeout or `{ok:false}` / `{error}` acks — never fakes success. */
+/** Emit with an acknowledgement. Rejects on timeout or `{success:false}` / `{error}` acks — never fakes success. */
 export function emitAck<T = any>(event: string, payload?: unknown, timeoutMs = 8000): Promise<T> {
   const s = getSocket()
   return new Promise((resolve, reject) => {
