@@ -21,7 +21,6 @@ export function Composer({ roomCode, disabled, typing, onSend, onEdit }: Props) 
   const setEditing = useChatStore((s) => s.setEditing)
   const [text, setText] = useState('')
   const [emoji, setEmoji] = useState(false)
-  const [sending, setSending] = useState(false)
   const ta = useRef<HTMLTextAreaElement>(null)
   const { ping, stop } = useTypingEmitter(roomCode)
 
@@ -39,22 +38,24 @@ export function Composer({ roomCode, disabled, typing, onSend, onEdit }: Props) 
 
   const submit = async () => {
     const content = text.trim()
-    if (!content || sending || disabled) return
+    if (!content || disabled) return
     stop()
-    setSending(true)
+    // Clear immediately so fast typing is never lost; restore the draft only if the server rejects it.
+    const draft = text
+    const editTarget = editing
+    const replyTarget = replyTo
+    setText('')
+    setEditing(null)
+    setReplyTo(null)
     try {
-      if (editing) {
-        await onEdit(editing.id, content)
-        setEditing(null)
-      } else {
-        await onSend(content, replyTo?.id)
-        setReplyTo(null)
-      }
-      setText('')
+      if (editTarget) await onEdit(editTarget.id, content)
+      else await onSend(content, replyTarget?.id)
     } catch {
-      /* error toast already shown; keep the draft so nothing is lost */
+      // error toast already shown by the hook
+      setText((cur) => cur || draft)
+      if (editTarget) setEditing(editTarget)
+      else if (replyTarget) setReplyTo(replyTarget)
     } finally {
-      setSending(false)
       ta.current?.focus()
     }
   }
@@ -130,8 +131,8 @@ export function Composer({ roomCode, disabled, typing, onSend, onEdit }: Props) 
             </Button>
             {emoji && <EmojiPicker onPick={insert} onClose={() => setEmoji(false)} />}
           </div>
-          <Button size="icon" onClick={submit} disabled={!text.trim() || disabled} loading={sending} aria-label={editing ? 'Save edit' : 'Send message'}>
-            {!sending && (editing ? <Check className="h-4 w-4" /> : <Send className="h-4 w-4" />)}
+          <Button size="icon" onClick={submit} disabled={!text.trim() || disabled} aria-label={editing ? 'Save edit' : 'Send message'}>
+            {editing ? <Check className="h-4 w-4" /> : <Send className="h-4 w-4" />}
           </Button>
         </div>
       </div>

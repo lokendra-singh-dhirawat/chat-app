@@ -1,13 +1,19 @@
 # VibeChat — Frontend
 
-React + Vite + TypeScript + Tailwind CSS v4 + Radix primitives (shadcn-style) + Zustand + Socket.IO client + Sonner.
+React 19 + Vite + TypeScript + Tailwind CSS v4 + Radix primitives (shadcn-style) + Zustand + Socket.IO client + Sonner.
+Talks to the VibeChat backend in the repo root (see `../SOCKET_EVENTS.md` and `../API_EXAMPLES.md`).
 
 ## Run
 
 ```bash
+# 1. backend (repo root)            → http://localhost:4000
+npm install && npm run dev
+
+# 2. frontend (this folder)         → http://localhost:5173
+cd frontend
 npm install
-cp .env.example .env   # already present for local dev
-npm run dev            # http://localhost:5173
+cp .env.example .env
+npm run dev
 ```
 
 `.env`:
@@ -17,29 +23,25 @@ VITE_API_URL=http://localhost:4000/api
 VITE_SOCKET_URL=http://localhost:4000
 ```
 
-Other scripts: `npm run typecheck`, `npm run build`.
+Scripts: `npm run dev`, `npm run typecheck`, `npm run build`.
+The backend's default CORS allows `http://localhost:5173`.
 
 ## Architecture
 
-- `src/services/` — all network code. `api.ts` (fetch wrapper), `socket.ts` (single shared Socket.IO connection, `SOCKET_EVENTS` map, `emitAck`), plus `user|room|message|poll|game.service.ts`.
-- `src/hooks/useSocket.ts` — the only place the socket connects/disconnects and registers listeners (all removed on unmount).
-- `src/store/` — Zustand: `authStore` (persisted user, theme, sound, recent rooms), `chatStore` (live state).
-- No mock data: every message, member, poll and game state comes from the backend. Failed requests surface as inline errors/toasts; socket emits that are not acknowledged are rejected, never faked as successful.
+- `src/services/` — all network code. `api.ts` (fetch + `{success,data}` envelope + Bearer token), `socket.ts` (single shared connection, token in handshake, `SOCKET_EVENTS`, ack-based `emitAck`), and `user|room|message|poll|game.service.ts`.
+- `src/hooks/useSocket.ts` — the only place the socket connects and listeners are registered/removed.
+- `src/store/` — Zustand: `authStore` (persisted session token, user, theme, sound, recent rooms), `chatStore` (live state keyed by room code).
+- No mock data. Every request that fails shows a real error; socket emits are only "successful" when the server acks `{success:true}`.
 
-## ⚠️ Backend contract is ASSUMED
+## Backend behaviours the UI works around
 
-No `SOCKET_EVENTS.md` / API docs were available when this was written, so REST routes, socket event names and payloads are best guesses. They are isolated here — adjust only these:
+- **No avatar field** — your avatar is chosen on the welcome screen and kept on this device; other users get an avatar derived from their id.
+- **No room list / room privacy** — "Recent rooms" is remembered per browser; rooms that no longer exist are dropped when you open them. The Create modal has no privacy toggle.
+- **No system messages from the server** — "X joined/left the room" and "X created a new poll" notices are generated locally from the real `user:joined`, `user:left` and `poll:created` events (they aren't kept across a page reload).
+- **No endpoint to list polls or fetch the active game** — polls/games appear live while you're in the room; they won't reappear after a refresh.
+- **Sessions live in server memory** — restarting the backend invalidates tokens; the UI signs you out with a message.
+- Trivia has no timer in the backend, so there is no countdown; rounds auto-advance when everyone online has answered.
 
-- **Event names:** `SOCKET_EVENTS` in `src/services/socket.ts`
-- **Routes & payloads:** the `request(...)` / `emitAck(...)` calls in `src/services/*.service.ts`
-- **Response shapes:** the `normalize*` functions in the same files (they already accept `id`/`_id` and common envelope variants)
+## Tested
 
-Assumed REST: `POST /users`, `PATCH /users/:id`, `GET /rooms`, `POST /rooms`, `POST /rooms/join`, `GET /rooms/:id/{members,messages,polls}`.
-Assumed socket emits (with ack callback): `user:identify`, `room:join`, `room:leave`, `message:send|edit|delete|react`, `typing:start|stop`, `poll:create|vote`, `game:start|action|end`.
-Assumed server events: `message:new`, `system:message`, `message:updated|deleted`, `room:members`, `typing:update`, `poll:created|updated`, `game:state`.
-
-Game actions used by the UI: `choose` (`truth`|`dare`), `complete`, `skip`, `answer` (option index).
-
-## Status
-
-Type-checks and builds cleanly. **Not yet verified against a live backend or in a browser** — two-session chat, polls and games still need an end-to-end pass once the backend is up.
+Type-checks and builds clean. An automated two-browser run (Playwright, two real sessions against the live backend) covered: validation, create/join (valid/invalid codes), messaging, Shift+Enter, typing indicator, reply, reactions, edit, delete, context menu, emoji picker, polls (live votes, duplicate-vote error), Trivia and Truth or Dare, scroll-to-bottom, settings (rename, theme), offline → reconnect, tablet and mobile drawers — 29/29 passing.
