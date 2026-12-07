@@ -13,6 +13,7 @@ import { sendSuccess } from './utils/response';
 
 export function createApp(): Express {
   const app = express();
+  app.set('trust proxy', 1);
 
   const corsOrigin = env.corsOrigins.includes('*') ? '*' : env.corsOrigins;
 

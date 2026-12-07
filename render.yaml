@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: vibechat-backend
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CORS_ORIGINS
+        value: https://minorproject-iota.vercel.app,http://localhost:5173
+      - key: TOKEN_SECRET
+        generateValue: true
